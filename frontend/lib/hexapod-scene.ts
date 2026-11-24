@@ -55,6 +55,10 @@ export type SceneAPI = {
   toggleAuto: () => void;
   setSpeed: (v: number) => void;
   setLift: (v: number) => void;
+  /* ★ 调试台：手动覆盖某条腿的舵机角（真实 0~180），传 null 交回步态 */
+  setLegManual: (leg: number, c: number, f: number, t: number) => void;
+  clearLegManual: (leg: number) => void;
+  clearAllManual: () => void;
   dispose: () => void;
 };
 
@@ -299,6 +303,14 @@ export function initHexapod(root: HTMLElement): SceneAPI {
   const DUTY = 0.5;
   let gaitPhase = 0;
 
+  /* ───────── 调试台手动覆盖 ─────────
+   * manual[i] = 该腿三个舵机的**真实角度 0~180**（不是偏角）。
+   * 一旦某个腿被网页调试台接管，步态就不再算它，直接用这里的值。
+   * 页面约定：舵机角 = 90 + 关节偏角，所以这边反向换算回去。 */
+  const manual: ({ c: number; f: number; t: number } | null)[] = [
+    null, null, null, null, null, null,
+  ];
+
   const gaitAt = (p: number) => {
     if (p < DUTY) {
       const s = p / DUTY;
@@ -336,6 +348,14 @@ export function initHexapod(root: HTMLElement): SceneAPI {
       let coxaDeg = g.swing * swingAmp;
       coxaDeg += input.vy * 12; // 横移
       coxaDeg += input.turn * 14; // 转向
+
+      // ★ 被调试台接管：直接覆盖成滑块给的角度
+      const mo = manual[leg.idx];
+      if (mo) {
+        coxaDeg = mo.c - 90;
+        femurDeg = CFG.femurBaseDeg + (mo.f - 90);
+        tibiaDeg = CFG.tibiaRelDeg + (mo.t - 90);
+      }
 
       leg.a.coxa = coxaDeg;
       leg.a.femur = femurDeg;
@@ -445,6 +465,15 @@ export function initHexapod(root: HTMLElement): SceneAPI {
     },
     setSpeed: (v: number) => { input.speed = v; },
     setLift: (v: number) => { input.lift = v; },
+    setLegManual: (leg: number, c: number, f: number, t: number) => {
+      if (leg >= 0 && leg < 6) manual[leg] = { c, f, t };
+    },
+    clearLegManual: (leg: number) => {
+      if (leg >= 0 && leg < 6) manual[leg] = null;
+    },
+    clearAllManual: () => {
+      for (let i = 0; i < 6; i++) manual[i] = null;
+    },
     dispose: () => {
       alive = false;
       cancelAnimationFrame(raf);

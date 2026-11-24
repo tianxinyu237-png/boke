@@ -11,19 +11,48 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 export const CFG = {
-  bodyR: 62,
-  bodyThick: 6,
-  standH: 75,
-  coxa: 25,
-  femur: 55,
-  tibia: 90,
-  femurBaseDeg: 15, // 站立时股段仰角
-  tibiaRelDeg: -105, // 胫段相对股段的角度（让脚落地）
-  legAngles: [0, 45, 135, 180, 225, 315],
-  legNames: ["右中", "右前", "左前", "左中", "左后", "右后"],
+  /* ══ 机身：STL 实测 ══
+   * D:\project\Hexapod Robot\files\Body_Bottom_Plate.stl = 188 × 104 × 3 mm */
+  bodyLen: 188, // X 前后
+  bodyWid: 104, // Z 左右
+  bodyThick: 4,
+  riser: 26, // 上下板之间立柱高度
+  topThick: 6.5,
+
+  /* ══ 腿长：Hexapod.ino 第 73~75 行实测 ══ */
+  coxa: 51,
+  femur: 65,
+  tibia: 121,
+
+  /* ══ 站立位：.ino HOME_Z = -80，由 51/65/121 反算出关节基准角 ══ */
+  standH: 80,
+  femurBaseDeg: 38, // 站立时大腿相对水平上仰
+  tibiaRelDeg: -121.6, // 小腿相对大腿（余弦定理反算，脚尖正好落地面）
+
+  /* ══ 6 个髋关节位置：.ino BODY_X / BODY_Y（机身中心 → 髋舵机轴） ══
+   * 顺序按官方文档：从右前方开始顺时针 1~6
+   * yaw = 髋支架朝向（度，从 +X 正前方往 +Z 右侧量）
+   * 由 .ino 的髋角补偿 45/90/135/225/270/315 反推，且经 HOME 反算验证：
+   *   右前髋 (110.4,58.4) + 116·(cos45,sin45) = (192.4,140.4)
+   *   = BODY + HOME = (110.4+82, 58.4+82) ✓ */
+  legs: [
+    { x: 110.4, z: 58.4, yaw: 45, name: "右前" },
+    { x: 0.0, z: 90.8, yaw: 90, name: "右中" },
+    { x: -110.4, z: 58.4, yaw: 135, name: "右后" },
+    { x: -110.4, z: -58.4, yaw: 225, name: "左后" },
+    { x: 0.0, z: -90.8, yaw: 270, name: "左中" },
+    { x: 110.4, z: -58.4, yaw: 315, name: "左前" },
+  ],
+
+  /* ══ MG996R 实测外形 40.7 × 19.7 × 42.9 ══ */
+  svL: 40.7,
+  svW: 19.7,
+  svH: 42.9,
+
   swingDeg: 16, // 水平摆幅
   liftDeg: 20, // 抬腿角度
 };
+
 
 const DEAD = 0.12;
 const D2R = THREE.MathUtils.degToRad;
@@ -74,7 +103,7 @@ export function initHexapod(root: HTMLElement): SceneAPI {
   scene.fog = new THREE.Fog(0x0b0d12, 700, 1500);
 
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);
-  camera.position.set(300, 300, 480);
+  camera.position.set(430, 350, 590);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -85,9 +114,9 @@ export function initHexapod(root: HTMLElement): SceneAPI {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.target.set(0, 55, 0);
-  controls.minDistance = 180;
-  controls.maxDistance = 1200;
+  controls.target.set(0, 70, 0);
+  controls.minDistance = 220;
+  controls.maxDistance = 1400;
 
   scene.add(new THREE.HemisphereLight(0x9db8ff, 0x0a0c11, 1.0));
   const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
@@ -115,33 +144,62 @@ export function initHexapod(root: HTMLElement): SceneAPI {
     servo: new THREE.MeshStandardMaterial({ color: 0xf5a623, metalness: 0.5, roughness: 0.35 }),
     horn: new THREE.MeshStandardMaterial({ color: 0xe8eaf0, metalness: 0.7, roughness: 0.3 }),
     foot: new THREE.MeshStandardMaterial({ color: 0x2bd6a0, metalness: 0.1, roughness: 0.8 }),
+    riser: new THREE.MeshStandardMaterial({ color: 0x2a3644, metalness: 0.6, roughness: 0.5 }),
+    board: new THREE.MeshStandardMaterial({ color: 0x1c6b46, metalness: 0.2, roughness: 0.7 }),
   };
   const ALL_MATS = Object.values(MAT);
 
-  /* ───────── 机体 ───────── */
+  /* ───────── 机体：188 × 104 双层板（STL 实测尺寸） ───────── */
   const rootGroup = new THREE.Group();
   scene.add(rootGroup);
 
-  const bodyPlate = new THREE.Mesh(
-    new THREE.CylinderGeometry(CFG.bodyR, CFG.bodyR, CFG.bodyThick, 6),
+  const halfL = CFG.bodyLen / 2;
+  const halfW = CFG.bodyWid / 2;
+
+  // 底板
+  const bottomPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(CFG.bodyLen, CFG.bodyThick, CFG.bodyWid),
     MAT.body,
   );
-  bodyPlate.position.y = CFG.standH;
-  bodyPlate.rotation.y = Math.PI / 6;
-  bodyPlate.castShadow = bodyPlate.receiveShadow = true;
-  rootGroup.add(bodyPlate);
+  bottomPlate.position.y = CFG.standH;
+  bottomPlate.castShadow = bottomPlate.receiveShadow = true;
+  rootGroup.add(bottomPlate);
 
-  const boardPlate = new THREE.Mesh(
-    new THREE.CylinderGeometry(CFG.bodyR * 0.72, CFG.bodyR * 0.72, 2.4, 6),
+  // 顶板
+  const topPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(CFG.bodyLen, CFG.topThick, CFG.bodyWid),
     MAT.top,
   );
-  boardPlate.position.y = CFG.standH + 9;
-  boardPlate.rotation.y = Math.PI / 6;
+  topPlate.position.y = CFG.standH + CFG.riser;
+  topPlate.castShadow = topPlate.receiveShadow = true;
+  rootGroup.add(topPlate);
+
+  // 立柱（四角 + 中央）
+  const postGeo = new THREE.BoxGeometry(9, CFG.riser, 9);
+  const postPos: [number, number][] = [
+    [halfL - 15, halfW - 15],
+    [halfL - 15, -halfW + 15],
+    [-halfL + 15, halfW - 15],
+    [-halfL + 15, -halfW + 15],
+    [0, 0],
+  ];
+  for (const [px, pz] of postPos) {
+    const post = new THREE.Mesh(postGeo, MAT.riser);
+    post.position.set(px, CFG.standH + CFG.riser / 2, pz);
+    post.castShadow = true;
+    rootGroup.add(post);
+  }
+
+  // 控制板（顶板上方）
+  const boardPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(CFG.bodyLen * 0.58, 2.4, CFG.bodyWid * 0.6),
+    MAT.board,
+  );
+  boardPlate.position.y = CFG.standH + CFG.riser + CFG.topThick / 2 + 1.2;
   boardPlate.castShadow = true;
   rootGroup.add(boardPlate);
 
-  /* ───────── 六条腿（三层关节） ───────── */
-  const SHOULDER_R = CFG.bodyR * Math.cos(Math.PI / 6);
+  /* ───────── 六条腿（三层关节：髋 / 大腿 / 小腿，全部按实测尺寸） ───────── */
 
   type Leg = {
     legRoot: THREE.Group;
@@ -156,71 +214,119 @@ export function initHexapod(root: HTMLElement): SceneAPI {
 
   const legs: Leg[] = [];
 
-  CFG.legAngles.forEach((deg, idx) => {
-    const rad = D2R(deg);
+  /* MG996R 实测 40.7(长) × 19.7(厚) × 42.9(含轴高) */
+  const coxaServoGeo = new THREE.BoxGeometry(CFG.svL, CFG.svH, CFG.svW); // 输出轴朝上
+  const limbServoGeo = new THREE.BoxGeometry(CFG.svL, CFG.svW, CFG.svH); // 输出轴朝侧
+  const hornGeo = new THREE.CylinderGeometry(8, 8, 3.2, 20);
+
+  CFG.legs.forEach((def, idx) => {
+    // 髋支架朝向：def.yaw 是从 +X 往 +Z 量的角度，Three.js 绕 Y 轴是反向
     const legRoot = new THREE.Group();
-    legRoot.position.set(Math.sin(rad) * SHOULDER_R, CFG.standH, Math.cos(rad) * SHOULDER_R);
-    legRoot.rotation.y = rad - Math.PI / 2;
+    legRoot.position.set(def.x, CFG.standH + CFG.bodyThick / 2 + 3, def.z);
+    legRoot.rotation.y = -D2R(def.yaw);
     rootGroup.add(legRoot);
 
+    /* ═══ ① 髋关节：舵机卧装、输出轴竖直，绕 Y 转 ═══ */
     const coxaPivot = new THREE.Group();
     legRoot.add(coxaPivot);
 
-    const coxaLink = new THREE.Mesh(new THREE.BoxGeometry(CFG.coxa, 7, 7), MAT.link);
-    coxaLink.position.x = CFG.coxa / 2;
-    coxaLink.castShadow = true;
-    coxaPivot.add(coxaLink);
-
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(12.5, 20, 22.5), MAT.servo);
-    s1.position.set(6, 1, 0);
-    s1.rotation.y = Math.PI / 2;
+    // 舵机吊在底板下方，输出轴从板上探出
+    const s1 = new THREE.Mesh(coxaServoGeo, MAT.servo);
+    s1.position.set(-6, -(CFG.bodyThick / 2 + 3 + CFG.svH / 2), 0);
     s1.castShadow = true;
     coxaPivot.add(s1);
 
+    const horn1 = new THREE.Mesh(hornGeo, MAT.horn);
+    horn1.position.y = 1.6;
+    horn1.castShadow = true;
+    coxaPivot.add(horn1);
+
+    // 髋支架：轴心往外伸 51mm（.ino COXA_LENGTH）
+    const coxaLink = new THREE.Mesh(new THREE.BoxGeometry(CFG.coxa, 9, 30), MAT.link);
+    coxaLink.position.set(CFG.coxa / 2, 3, 0);
+    coxaLink.castShadow = true;
+    coxaPivot.add(coxaLink);
+
+    /* ═══ ② 大腿：舵机轴水平（绕局部 Z 转），.ino FEMUR_LENGTH = 65 ═══ */
     const femurPivot = new THREE.Group();
-    femurPivot.position.x = CFG.coxa;
+    femurPivot.position.set(CFG.coxa, 3, 0);
     coxaPivot.add(femurPivot);
 
-    const femurLink = new THREE.Mesh(new THREE.BoxGeometry(CFG.femur, 6.4, 6.4), MAT.link);
-    femurLink.position.x = CFG.femur / 2;
-    femurLink.castShadow = true;
-    femurPivot.add(femurLink);
-
-    const s2 = new THREE.Mesh(new THREE.BoxGeometry(12.5, 20, 22.5), MAT.servo);
-    s2.position.set(4, 0, 0);
-    s2.rotation.y = Math.PI / 2;
+    const s2 = new THREE.Mesh(limbServoGeo, MAT.servo);
+    s2.position.set(-6, 0, 0);
     s2.castShadow = true;
     femurPivot.add(s2);
 
-    const horn = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 1.6, 16), MAT.horn);
-    horn.position.set(9, 0, 0);
-    horn.rotation.z = Math.PI / 2;
-    horn.castShadow = true;
-    femurPivot.add(horn);
+    const horn2 = new THREE.Mesh(hornGeo, MAT.horn);
+    horn2.position.set(5, 0, 0);
+    horn2.rotation.z = Math.PI / 2;
+    horn2.castShadow = true;
+    femurPivot.add(horn2);
 
+    // 大腿支架（Femur_Bracket.stl 实测 25 × 58.2 × 38）+ 外伸管
+    const femurPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(CFG.femur * 0.72, 10, 36),
+      MAT.link,
+    );
+    femurPlate.position.set(CFG.femur * 0.42, 0, 0);
+    femurPlate.castShadow = true;
+    femurPivot.add(femurPlate);
+
+    const femurTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.5, 4.5, CFG.femur * 0.92, 12),
+      MAT.link,
+    );
+    femurTube.position.set(CFG.femur * 0.5, 0, 0);
+    femurTube.rotation.z = Math.PI / 2;
+    femurTube.castShadow = true;
+    femurPivot.add(femurTube);
+
+    /* ═══ ③ 小腿：两片侧板夹舵机，.ino TIBIA_LENGTH = 121 ═══ */
     const tibiaPivot = new THREE.Group();
-    tibiaPivot.position.x = CFG.femur;
+    tibiaPivot.position.set(CFG.femur, 0, 0);
     femurPivot.add(tibiaPivot);
 
-    const tibiaLink = new THREE.Mesh(new THREE.BoxGeometry(CFG.tibia, 5.6, 5.6), MAT.link);
-    tibiaLink.position.x = CFG.tibia / 2;
-    tibiaLink.castShadow = true;
-    tibiaPivot.add(tibiaLink);
-
-    const s3 = new THREE.Mesh(new THREE.BoxGeometry(12.5, 20, 22.5), MAT.servo);
-    s3.position.set(0, -3, 0);
-    s3.rotation.y = Math.PI / 2;
+    const s3 = new THREE.Mesh(limbServoGeo, MAT.servo);
+    s3.position.set(-6, 0, 0);
     s3.castShadow = true;
     tibiaPivot.add(s3);
 
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(4.5, 12, 10), MAT.foot);
-    foot.position.x = CFG.tibia - 2;
+    const horn3 = new THREE.Mesh(hornGeo, MAT.horn);
+    horn3.position.set(5, 0, 0);
+    horn3.rotation.z = Math.PI / 2;
+    horn3.castShadow = true;
+    tibiaPivot.add(horn3);
+
+    // 两块侧板（Tibia_Side_1/2.stl 实测 99.7 / 91.1 长）
+    for (const side of [-1, 1]) {
+      const plate = new THREE.Mesh(
+        new THREE.BoxGeometry(CFG.tibia * 0.8, 4, 16),
+        MAT.link,
+      );
+      plate.position.set(CFG.tibia * 0.42, 0, side * 10);
+      plate.castShadow = true;
+      tibiaPivot.add(plate);
+    }
+
+    // 前段收细（Tibia_Spacer_Tube.stl 42mm）
+    const tibiaTip = new THREE.Mesh(
+      new THREE.BoxGeometry(CFG.tibia * 0.34, 7, 11),
+      MAT.link,
+    );
+    tibiaTip.position.set(CFG.tibia * 0.82, 0, 0);
+    tibiaTip.castShadow = true;
+    tibiaPivot.add(tibiaTip);
+
+    // 脚板（Tibia_Foot_Plate.stl 实测 42 × 25.4 × 6）：转 90° 让板面朝下贴地
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(34, 5, 26), MAT.foot);
+    foot.position.set(CFG.tibia, 0, 0);
+    foot.rotation.z = Math.PI / 2;
     foot.castShadow = true;
     tibiaPivot.add(foot);
 
     const leg: Leg = {
       legRoot, coxaPivot, femurPivot, tibiaPivot,
-      name: CFG.legNames[idx], idx,
+      name: def.name, idx,
       phaseOffset: idx % 2 === 0 ? 0 : Math.PI, // 三角步态：相邻相位差 180°
       a: { coxa: 0, femur: CFG.femurBaseDeg, tibia: CFG.tibiaRelDeg },
     };
@@ -387,19 +493,27 @@ export function initHexapod(root: HTMLElement): SceneAPI {
     });
   });
 
+  /** 各关节的站立基准角：舵机角 = 90 + (当前角 - 基准角) */
+  const BASE_DEG: Record<Joint, number> = {
+    coxa: 0,
+    femur: CFG.femurBaseDeg,
+    tibia: CFG.tibiaRelDeg,
+  };
+
   const updateReadout = () => {
     legs.forEach((leg) => {
       JOINTS.forEach((j) => {
-        const deg = leg.a[j];
-        const servo = 90 + deg;
+        // 相对站立位的偏角（真机装配好后这里就是舵机相对中位的偏移）
+        const rel = leg.a[j] - BASE_DEG[j];
+        const servo = 90 + rel;
         const r = cellRefs[`${leg.idx}-${j}`];
         if (!r) return;
-        const off = Math.max(-1, Math.min(1, deg / 60));
+        const off = Math.max(-1, Math.min(1, rel / 60));
         r.bar.style.width = `${Math.abs(off) * 50}%`;
         r.bar.style.left = off < 0 ? "auto" : "50%";
         r.bar.style.right = off < 0 ? "50%" : "auto";
         r.val.textContent = `${servo.toFixed(1)}°`;
-        r.val.classList.toggle("text-[rgb(var(--color-accent))]", Math.abs(deg) > 12);
+        r.val.classList.toggle("text-[rgb(var(--color-accent))]", Math.abs(rel) > 12);
       });
     });
   };

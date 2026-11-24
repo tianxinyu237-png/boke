@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SceneAPI } from "@/lib/hexapod-scene";
 
-/** 跟 lib/hexapod-scene.ts 的 CFG.legNames 保持一致 */
+/** 跟 lib/hexapod-scene.ts 的 CFG.legs 保持一致（.ino BODY_X/BODY_Y 顺序） */
 const LEGS = [
-  { idx: 0, name: "右中" },
-  { idx: 1, name: "右前" },
-  { idx: 2, name: "左前" },
-  { idx: 3, name: "左中" },
-  { idx: 4, name: "左后" },
-  { idx: 5, name: "右后" },
+  { idx: 0, name: "右前" },
+  { idx: 1, name: "右中" },
+  { idx: 2, name: "右后" },
+  { idx: 3, name: "左后" },
+  { idx: 4, name: "左中" },
+  { idx: 5, name: "左前" },
 ];
 const JOINTS = ["coxa", "femur", "tibia"] as const;
 const JOINT_CN = ["髋", "大腿", "小腿"];
@@ -501,8 +501,11 @@ export default function HexapodContent() {
       <p className="mt-3 text-[11px] leading-relaxed text-[rgb(var(--color-text-muted))]">
         腿长参数写在 <code className="rounded bg-[rgb(var(--color-bg-soft))] px-1 py-0.5 font-mono">lib/hexapod-scene.ts</code> 的
         <code className="mx-1 rounded bg-[rgb(var(--color-bg-soft))] px-1 py-0.5 font-mono">CFG</code>
-        （cox 25 / femur 55 / tibia 90 mm）。硬件到货后改成实测值，模型与角度表会自动跟着变。
-        当前步态是相位表 + 正弦抬腿的简化算法，不是解析 IK；真机装配后会用实测腿长生成完整角度表替换。
+        —— coxa 51 / femur 65 / tibia 121 mm，机身 188 × 104 mm，6 个髋关节坐标取自
+        <code className="mx-1 rounded bg-[rgb(var(--color-bg-soft))] px-1 py-0.5 font-mono">Hexapod.ino</code>
+        的 <code className="font-mono">COXA_LENGTH / FEMUR_LENGTH / TIBIA_LENGTH / BODY_X / BODY_Y</code>，
+        外形尺寸来自 <code className="font-mono">*.stl</code> 实测。改一个数，模型和角度表全跟着变。
+        当前步态是相位表 + 正弦抬腿的简化算法，不是解析 IK。
       </p>
     </div>
   );

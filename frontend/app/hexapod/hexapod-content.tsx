@@ -19,8 +19,11 @@ const JOINTS = ["coxa", "femur", "tibia"] as const;
 const JOINT_CN = ["髋", "大腿", "小腿"];
 const LEG_CN = ["腿1", "腿2", "腿3", "腿4", "腿5", "腿6"];
 
-/** bridge 的 WebSocket 端口，和 pc_pad_bridge.py 的 --ws-port 对齐 */
-const WS_URL = "ws://127.0.0.1:8765";
+/** bridge 的 WebSocket 端口。
+ *  ★ M3：bridge 现在会做端口自愈 —— 8765 被别的程序占了就自动顺延到 8766、8767…
+ *    所以这里不能写死，要按顺序试。连上第一个就锁定，之后断线只连那个。 */
+const WS_PORT_START = 8765;
+const WS_PORT_COUNT = 10;
 
 /* ══ 真机站立位：每条腿一套舵机角（0~270，deg） ══
  * 2026-11-28 逐腿截图实测。六条腿的髋零位差 240°、大腿差 100°，
@@ -49,9 +52,19 @@ export default function HexapodContent() {
   const [autoDemo, setAutoDemo] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  /* ───────── 摄像头画面（ESP32-S3 OV5640 UDP → 本地 8080）─────────
+   * /stream 是标准 MJPEG（multipart/x-mixed-replace），img 直接就能播，
+   * 不用 WebRTC 也不用自己解 JPEG。/stats 是同一个服务返回的 JSON。 */
+  const [camOn, setCamOn] = useState(true);
+  const [camMini, setCamMini] = useState(false);
+  const [camFail, setCamFail] = useState(false);
+  const [camStat, setCamStat] = useState<{ frames: number; dropped: number } | null>(null);
+
   /* ───────── 调试台状态 ───────── */
   const [tab, setTab] = useState<"live" | "debug">("live");
   const [wsUp, setWsUp] = useState(false);
+  /* 当前连上的 bridge 端口（8765 起，端口自愈会往后顺延） */
+  const [wsPort, setWsPort] = useState(WS_PORT_START);
   const [dbgOn, setDbgOn] = useState(false);
   const [halted, setHalted] = useState(false);
   /** 标定面板选的关节 0=髋 1=大腿 2=小腿 */
@@ -99,6 +112,33 @@ export default function HexapodContent() {
     if (window.location.hash === "#debug") setTab("debug");
   }, []);
 
+  /* 摄像头状态轮询：2 秒一次问 /stats。
+   * 用 /stats 而不是靠 img.onError 判断服务死活——MJPEG 流是长连接，
+   * 服务挂了 onError 不一定触发，而 stats 请求失败是可靠信号。
+   * 服务恢复后 stats 通了就自动把画面挂回来，不用刷新页面。 */
+  useEffect(() => {
+    if (!camOn) return;
+    let alive = true;
+    const tick = async () => {
+      try {
+        const r = await fetch("http://127.0.0.1:8080/stats", { cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        const j = (await r.json()) as { frames?: number; dropped?: number };
+        if (!alive) return;
+        setCamFail(false);
+        setCamStat({ frames: j.frames ?? 0, dropped: j.dropped ?? 0 });
+      } catch {
+        if (alive) setCamFail(true);
+      }
+    };
+    void tick();
+    const id = window.setInterval(tick, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [camOn]);
+
   useEffect(() => {
     let cancelled = false;
     let api: SceneAPI | null = null;
@@ -135,22 +175,32 @@ export default function HexapodContent() {
     };
   }, []);
 
-  /* ───────── WebSocket 连 bridge（断线每 2 秒重连）───────── */
+  /* ───────── WebSocket 连 bridge（端口自愈 + 断线重连）───────── */
   useEffect(() => {
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /* 试到第几个端口了（0 = 8765，1 = 8766 …） */
+    let portIdx = 0;
+    /* 连上过没有：连上过就锁定端口，只在那个端口上重连；连续失败太多次才重新扫 */
+    let locked = false;
+    let failStreak = 0;
 
     const connect = () => {
       if (closed) return;
+      const port = WS_PORT_START + portIdx;
+      const url = `ws://127.0.0.1:${port}`;
       let w: WebSocket;
       try {
-        w = new WebSocket(WS_URL);
+        w = new WebSocket(url);
       } catch {
         timer = setTimeout(connect, 2000);
         return;
       }
       wsRef.current = w;
       w.onopen = () => {
+        locked = true;
+        failStreak = 0;
+        setWsPort(port);
         setWsUp(true);
         /* ★ 2026-11-29：这里以前会自动发 {t:"cal", sub:23} 去拉标定表。
          *   那是 0x02 版本的调试包，固件会当成「要接管」，把主循环钉进
@@ -160,7 +210,21 @@ export default function HexapodContent() {
       w.onclose = () => {
         setWsUp(false);
         setDbgOn(false);
-        if (!closed) timer = setTimeout(connect, 2000);
+        if (closed) return;
+        if (locked) {
+          failStreak++;
+          /* 同一个端口连续失败 3 次（bridge 可能换端口重启了）→ 重新扫 */
+          if (failStreak >= 3) {
+            locked = false;
+            failStreak = 0;
+            portIdx = 0;
+          }
+          timer = setTimeout(connect, 2000);
+        } else {
+          /* 没连上过：说明 bridge 不在这个端口，快速轮转下一个（300ms） */
+          portIdx = (portIdx + 1) % WS_PORT_COUNT;
+          timer = setTimeout(connect, 300);
+        }
       };
       w.onerror = () => {
         /* onclose 会跟着来，这里不用管 */
@@ -949,6 +1013,64 @@ export default function HexapodContent() {
             拖拽旋转 · 滚轮缩放 · 右键平移
           </div>
 
+          {/* 摄像头画面浮窗（ESP32-S3 OV5640）—— 左下角挂件
+              bottom 80px：控制条实测顶边距 stage 底 64px，留 16px 呼吸 */}
+          {camOn && (
+            <div className="absolute bottom-[80px] left-4 z-40 w-[320px] overflow-hidden rounded-[10px] border border-white/[0.14] bg-[#0d1117] shadow-[0_10px_30px_rgba(0,0,0,0.6)]">
+              <div className="flex h-[26px] select-none items-center gap-1.5 border-b border-white/10 bg-gradient-to-b from-[#1a212c] to-[#151b25] pl-2.5 pr-1.5">
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    camFail
+                      ? "bg-[#ff6b6b]"
+                      : "bg-[#3ddc84] shadow-[0_0_6px_#3ddc84]"
+                  }`}
+                />
+                <span className="flex-1 text-[10.5px] tracking-wide text-[#8b96a8]">
+                  CAM · OV5640
+                </span>
+                <span className="text-[10px] tabular-nums text-[#5c6678]">
+                  {camFail
+                    ? "未连接"
+                    : camStat
+                      ? `${camStat.frames} 帧${camStat.dropped > 0 ? ` · 丢 ${camStat.dropped}` : ""}`
+                      : "…"}
+                </span>
+                <button
+                  type="button"
+                  title={camMini ? "展开" : "收起"}
+                  onClick={() => setCamMini((v) => !v)}
+                  className="h-[17px] w-[17px] rounded bg-[#232b39] text-[11px] leading-[15px] text-[#8b96a8] transition hover:bg-[#2c3648] hover:text-white"
+                >
+                  {camMini ? "▢" : "—"}
+                </button>
+                <button
+                  type="button"
+                  title="关闭"
+                  onClick={() => setCamOn(false)}
+                  className="h-[17px] w-[17px] rounded bg-[#232b39] text-[12px] leading-[15px] text-[#8b96a8] transition hover:bg-[#ff6b6b]/30 hover:text-[#ff6b6b]"
+                >
+                  ×
+                </button>
+              </div>
+              {!camMini &&
+                (camFail ? (
+                  <div className="flex h-[214px] w-full flex-col items-center justify-center gap-1 bg-black text-[11px] leading-relaxed text-white/25">
+                    <span>摄像头未连接</span>
+                    <span className="text-[10px] text-white/15">
+                      接收端 :8080 没在跑
+                    </span>
+                  </div>
+                ) : (
+                  /* MJPEG 长连接：浏览器原生就能解，不需要 canvas */
+                  <img
+                    src="http://127.0.0.1:8080/stream"
+                    alt="ESP32-S3 camera"
+                    className="block h-[214px] w-full bg-black object-cover"
+                  />
+                ))}
+            </div>
+          )}
+
           {/* 悬浮控制条 */}
           <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#111620]/90 px-4 py-2.5 backdrop-blur">
             <span className="text-[11px] text-white/45">步态</span>
@@ -1025,6 +1147,18 @@ export default function HexapodContent() {
               }`}
             >
               自动演示
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCamOn((v) => !v)}
+              className={`rounded-lg border px-3 py-1 text-xs transition ${
+                camOn
+                  ? "border-[#c084fc] bg-[#c084fc]/15 text-[#c084fc]"
+                  : "border-white/10 bg-white/5 text-white/70 hover:border-[#c084fc]/60"
+              }`}
+            >
+              画面
             </button>
 
             <span className="ml-auto text-[11px] tabular-nums text-white/35" data-fps>
@@ -1476,7 +1610,7 @@ export default function HexapodContent() {
                 />
                 <span className="flex-1 truncate">
                   {!wsUp
-                    ? "未连接 127.0.0.1:8765"
+                    ? "未连接 127.0.0.1:" + wsPort
                     : !link
                       ? "bridge 已连 · 等串口状态"
                       : !link.serial

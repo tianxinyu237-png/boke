@@ -65,6 +65,8 @@ export default function HexapodContent() {
   const [wsUp, setWsUp] = useState(false);
   /* 当前连上的 bridge 端口（8765 起，端口自愈会往后顺延） */
   const [wsPort, setWsPort] = useState(WS_PORT_START);
+  /** 当前页面所在端口（显示在「页面」灯下面）。空串 = 还没水合。 */
+  const [pagePort, setPagePort] = useState("");
   const [dbgOn, setDbgOn] = useState(false);
   const [halted, setHalted] = useState(false);
   /** 标定面板选的关节 0=髋 1=大腿 2=小腿 */
@@ -86,6 +88,8 @@ export default function HexapodContent() {
   const [link, setLink] = useState<{
     serial: boolean;
     board: boolean;
+    /* M4：输入源（XInput 手柄 或 浏览器摇杆）是否在给数据 */
+    pad?: boolean;
     port: string;
     age: number;
   } | null>(null);
@@ -109,6 +113,10 @@ export default function HexapodContent() {
 
   /* 支持用 /hexapod#debug 直接打开调试台（收藏夹方便） */
   useEffect(() => {
+    setPagePort(window.location.port || (window.location.protocol === "https:" ? "443" : "80"));
+  }, []);
+
+  useEffect(() => {
     if (window.location.hash === "#debug") setTab("debug");
   }, []);
 
@@ -117,7 +125,8 @@ export default function HexapodContent() {
    * 服务挂了 onError 不一定触发，而 stats 请求失败是可靠信号。
    * 服务恢复后 stats 通了就自动把画面挂回来，不用刷新页面。 */
   useEffect(() => {
-    if (!camOn) return;
+    /* M4：以前是 if (!camOn) return —— 关掉画面就不轮询了，自检面板的
+     * 「相机」灯也就没法判断。现在常驻轮询（2 秒一次，很轻）。 */
     let alive = true;
     const tick = async () => {
       try {
@@ -137,7 +146,7 @@ export default function HexapodContent() {
       alive = false;
       window.clearInterval(id);
     };
-  }, [camOn]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -306,7 +315,27 @@ export default function HexapodContent() {
       };
     };
 
-    connect();
+    /* ★ 先问 bridge「你在哪个端口」，问不到再退回上面的盲试。
+       bridge 每次启动会把实际用的端口写进 /runtime.json（由 launcher 的静态站转发），
+       拿得到就直接连那个端口 —— 省掉从 8765 一路试过去的那几百毫秒；
+       拿不到（bridge 还没起来、或是独立跑的旧版本）行为跟以前完全一样。 */
+    const bootstrap = async () => {
+      try {
+        const ctl = new AbortController();
+        const tid = setTimeout(() => ctl.abort(), 1500);
+        const r = await fetch("/runtime.json", { cache: "no-store", signal: ctl.signal });
+        clearTimeout(tid);
+        const j = (await r.json()) as { ws_port?: number | string | null };
+        const p = Number(j?.ws_port);
+        if (Number.isFinite(p) && p >= WS_PORT_START && p < WS_PORT_START + WS_PORT_COUNT) {
+          portIdx = p - WS_PORT_START;
+        }
+      } catch {
+        /* 拿不到就算了，盲试兜底 */
+      }
+      if (!closed) connect();
+    };
+    bootstrap();
     return () => {
       closed = true;
       if (timer) clearTimeout(timer);
@@ -581,7 +610,11 @@ export default function HexapodContent() {
       send({
         t: "pad",
         vx,
-        vy, // ★ 2026-11-28 固件已接：横移 → gait_lat
+        /* ★ 2026-12-06 实测：固件里 gait_lat 正=向右，但 UI 按键表按
+         *   “vy 正=向右” 发出去，实车却是反的（按左走右）。
+         *   在唯一出口这取反，按键 / 舞蹈 / 所有前端来源一次性纠正，
+         *   按键表自身不用动。 */
+        vy: -vy, // 横移 → gait_lat
         w,
         h, //              机身升降 → gait_zoff（±GAIT_Z_RANGE = 25mm）
         gait: gaitRef.current,
@@ -1195,23 +1228,92 @@ export default function HexapodContent() {
 
           {tab === "live" ? (
             <>
-              {/* ══ ① 链路状态条 ══
-                  一眼分清是哪一环断了：浏览器↔bridge / bridge↔串口 / 串口↔板子 */}
+              {/* ══ ① 六灯自检 ══
+                  M4：一条链路上任何一环断了，这里直接告诉你断在哪。
+                  页面 → 桥 → 串口 → 板子 是主控链路；
+                  相机、手柄是两个独立的旁路，各自单独一盏。
+                  三态：绿=正常 / 红=不通 / 灰=还不知道（比如旧版 bridge 没这个字段） */}
               <div className="mb-2.5 grid grid-cols-3 gap-1">
                 {[
-                  { k: "bridge", on: wsUp, txt: wsUp ? "bridge ✓" : "bridge ✕" },
-                  { k: "port", on: !!link?.serial, txt: link?.serial ? link.port : "串口 ✕" },
-                  { k: "board", on: !!link?.board, txt: !!link?.board ? "板子 ✓" : "板子 ✕" },
+                  {
+                    k: "page",
+                    on: true as boolean | null,
+                    name: "页面",
+                    /* 动态读当前端口 —— 以前写死 3000，前端挪到 3002 或别人机器上
+                       就变成假信息了。预渲染时是空，水合后填上。 */
+                    sub: pagePort,
+                  },
+                  {
+                    k: "bridge",
+                    on: wsUp as boolean | null,
+                    name: "桥",
+                    sub: wsUp ? String(wsPort) : "未连",
+                  },
+                  {
+                    k: "serial",
+                    on: (link ? !!link.serial : false) as boolean | null,
+                    name: "串口",
+                    sub: link?.serial ? link.port || "已接" : "未接",
+                  },
+                  {
+                    k: "board",
+                    on: (link ? !!link.board : false) as boolean | null,
+                    name: "板子",
+                    sub: link?.board ? "通信中" : "无回包",
+                  },
+                  {
+                    k: "cam",
+                    on: !camFail as boolean | null,
+                    name: "相机",
+                    sub: camFail ? "不通" : "8080",
+                  },
+                  {
+                    k: "pad",
+                    /* ★ 字段缺失（旧版 bridge 没发 pad）显示灰色「未知」，
+                       不能默认红色 —— 那会把手柄好好的误报成故障。 */
+                    on: (link ? (link.pad === undefined ? null : !!link.pad) : false) as
+                      | boolean
+                      | null,
+                    name: "手柄",
+                    sub: link?.pad ? "就绪" : link?.pad === undefined ? "未知" : "未检测",
+                  },
                 ].map((c) => (
                   <div
                     key={c.k}
-                    className={`truncate rounded-md border px-1.5 py-1 text-center text-[9.5px] ${
-                      c.on
-                        ? "border-[#2bd6a0]/40 bg-[#2bd6a0]/10 text-[#2bd6a0]"
-                        : "border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-mute))] text-[rgb(var(--color-text-muted))]"
+                    className={`flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 ${
+                      c.on === null
+                        ? "border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg-mute))]"
+                        : c.on
+                          ? "border-[#2bd6a0]/40 bg-[#2bd6a0]/10"
+                          : "border-red-500/35 bg-red-500/5"
                     }`}
+                    title={`${c.k}: ${c.on === null ? "未知" : c.on ? "正常" : "不通"}`}
                   >
-                    {c.txt}
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        c.on === null
+                          ? "bg-[rgb(var(--color-text-muted))]"
+                          : c.on
+                            ? "bg-[#2bd6a0]"
+                            : "bg-red-500"
+                      }`}
+                    />
+                    <div className="min-w-0 leading-tight">
+                      <div
+                        className={`truncate text-[9.5px] ${
+                          c.on === null
+                            ? "text-[rgb(var(--color-text-muted))]"
+                            : c.on
+                              ? "text-[#2bd6a0]"
+                              : "text-red-400"
+                        }`}
+                      >
+                        {c.name}
+                      </div>
+                      <div className="truncate text-[8px] text-[rgb(var(--color-text-muted))]">
+                        {c.sub}
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -5,7 +5,7 @@ import { renderMarkdown } from "@/lib/highlight";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const md = typeof body?.md === "string" ? body.md.slice(0, 20000) : "";
+    const md = typeof body?.md === "string" ? body.md.slice(0, 400000) : "";
     if (!md.trim()) return NextResponse.json({ html: "" });
     const html = await renderMarkdown(md);
     return NextResponse.json({ html });

@@ -19,8 +19,13 @@ export type ProjectPageKind = "md" | "bom" | "video";
 export interface ProjectPage {
   slug: string;
   title: string;
+  /** 侧栏分组标题（同为空的归到无标题一组） */
+  group?: string;
   kind?: ProjectPageKind;
+  /** 内联 md（短内容） */
   md?: string;
+  /** 正文文件，相对 /content/projects/<slug>/ */
+  file?: string;
   items?: BomItem[];
   url?: string;
 }
@@ -92,29 +97,363 @@ export const DEFAULT_PROJECTS: ProjectsConfig = {
       ],
       pages: [
         {
-          slug: "materials",
-          title: "材料清单",
-          kind: "bom",
-          items: [
-            { name: "主控", spec: "STM32F407VET6 核心板", qty: "1", price: "" },
-            { name: "舵机", spec: "MG996R（20kg·cm 金属齿）", qty: "18", price: "" },
-            { name: "舵机驱动", spec: "PCA9685 16 路 PWM（I2C 0x40 / 0x41）", qty: "2", price: "" },
-            { name: "姿态传感器", spec: "JY61P（串口 IMU）", qty: "1", price: "" },
-            { name: "摄像头", spec: "ESP32-S3 + OV5640", qty: "1", price: "" },
-            { name: "手柄", spec: "冰原狼 4（XInput）", qty: "1", price: "" },
-            { name: "供电", spec: "12V 电池 + 5V/2A 降压", qty: "1 套", price: "" },
-          ],
-          md: "整机 BOM 约 **¥587**。零件图鉴见 [docs/img/parts](https://github.com/tianxinyu237-png/Hexapod-Robot/tree/master/docs/img/parts)。",
+          "slug": "materials",
+          "title": "材料清单",
+          "group": "",
+          "kind": "bom",
+          "file": "",
+          "url": "",
+          "md": "整机 BOM 约 **¥587**。零件图鉴见 [docs/img/parts](https://github.com/tianxinyu237-png/Hexapod-Robot/tree/master/docs/img/parts)。",
+          "items": [
+            {
+              "name": "主控",
+              "spec": "STM32F407VET6 核心板",
+              "qty": "1",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "舵机",
+              "spec": "MG996R（20kg·cm 金属齿）",
+              "qty": "18",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "舵机驱动",
+              "spec": "PCA9685 16 路 PWM（I2C 0x40 / 0x41）",
+              "qty": "2",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "姿态传感器",
+              "spec": "JY61P（串口 IMU）",
+              "qty": "1",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "摄像头",
+              "spec": "ESP32-S3 + OV5640",
+              "qty": "1",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "手柄",
+              "spec": "冰原狼 4（XInput）",
+              "qty": "1",
+              "price": "",
+              "link": "",
+              "note": ""
+            },
+            {
+              "name": "供电",
+              "spec": "12V 电池 + 5V/2A 降压",
+              "qty": "1 套",
+              "price": "",
+              "link": "",
+              "note": ""
+            }
+          ]
         },
-        { slug: "step-1", title: "01 · 到货验货 → 烧录成功", kind: "md", md: "" },
-        { slug: "step-2", title: "02 · CubeMX 配置", kind: "md", md: "" },
-        { slug: "step-3", title: "03 · I2C 扫描 · PCA9685", kind: "md", md: "" },
-        { slug: "step-4", title: "04 · 单舵机扫角", kind: "md", md: "" },
-        { slug: "step-5", title: "05 · 装配前必读", kind: "md", md: "" },
-        { slug: "step-6", title: "06 · 供电与分电", kind: "md", md: "" },
-        { slug: "step-7", title: "07 · WiFi 无线控制", kind: "md", md: "" },
-        { slug: "video", title: "演示视频", kind: "video", url: "" },
-      ],
+        {
+          "slug": "step-1",
+          "title": "01 · 到货验货 → 烧录成功",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-1.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-2",
+          "title": "02 · CubeMX 配置原理",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-2.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-3",
+          "title": "03 · CubeMX 数据库损坏排错",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-3.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-4",
+          "title": "04 · I2C 扫描 PCA9685",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-4.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-5",
+          "title": "05 · 单舵机扫角",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-5.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-6",
+          "title": "06 · 装配前必读",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-6.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "step-7",
+          "title": "07 · 供电与分电",
+          "group": "步骤",
+          "kind": "md",
+          "file": "step-7.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-00",
+          "title": "00 · 源文件职责表",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-00.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-01",
+          "title": "01 · 学习路径",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-01.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-02",
+          "title": "02 · 架构地图与阅读计划",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-02.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-03",
+          "title": "03 · 入门版：六课看懂步态",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-03.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-04",
+          "title": "04 · 原厂参数提取",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-04.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-05",
+          "title": "05 · 进阶版 leg_gait × leg_angle",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-05.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-06",
+          "title": "06 · leg_pca 逐行读",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-06.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-07",
+          "title": "07 · 舵机通道重映射",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-07.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "code-08",
+          "title": "08 · leg_pca_port 移植",
+          "group": "代码解读",
+          "kind": "md",
+          "file": "code-08.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-00",
+          "title": "总览 · 手柄的连接",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-00.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-01",
+          "title": "00 · 学习路径",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-01.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-02",
+          "title": "01 · 协议层 protocol.py",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-02.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-03",
+          "title": "02 · 手柄桥 pc_pad_bridge",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-03.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-04",
+          "title": "03 · 测试端 test_receiver",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-04.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "pad-05",
+          "title": "04 · 蓝牙路线 Bluepad32",
+          "group": "手柄",
+          "kind": "md",
+          "file": "pad-05.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "wifi-01",
+          "title": "01 · WiFi 无线控制",
+          "group": "WiFi",
+          "kind": "md",
+          "file": "wifi-01.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "wifi-02",
+          "title": "02 · WiFi 联调断点",
+          "group": "WiFi",
+          "kind": "md",
+          "file": "wifi-02.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "ref-00",
+          "title": "00 · 项目历程与决策记录",
+          "group": "参考",
+          "kind": "md",
+          "file": "ref-00.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "ref-05",
+          "title": "05 · 逆运动学 leg_IK",
+          "group": "参考",
+          "kind": "md",
+          "file": "ref-05.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "ref-06",
+          "title": "06 · STM32 移植",
+          "group": "参考",
+          "kind": "md",
+          "file": "ref-06.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "ref-01",
+          "title": "为什么 PCA 的 GND 必须共地",
+          "group": "参考",
+          "kind": "md",
+          "file": "ref-01.md",
+          "md": "",
+          "url": "",
+          "items": []
+        },
+        {
+          "slug": "video",
+          "title": "演示视频",
+          "group": "",
+          "kind": "video",
+          "file": "",
+          "md": "",
+          "url": "",
+          "items": []
+        }
+      ]
     },
     {
       name: "devlog 博客",
@@ -143,8 +482,10 @@ function normalizePages(raw: any): ProjectPage[] | undefined {
     .map((x: any) => ({
       slug: String(x.slug),
       title: String(x.title),
+      group: x.group ?? "",
       kind: x.kind === "bom" || x.kind === "video" ? x.kind : "md",
       md: x.md ?? "",
+      file: x.file ?? "",
       url: x.url ?? "",
       items: Array.isArray(x.items)
         ? x.items.map((it: any) => ({

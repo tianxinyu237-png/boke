@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft } from "@phosphor-icons/react";
-import type { Project } from "@/lib/projects";
+import type { Project, ProjectPage } from "@/lib/projects";
 
 type MiniProject = { slug: string; name: string };
 
@@ -25,6 +25,14 @@ export default function ProjectSidebar({
 
   if (pages.length > 0) {
     const base = `/projects/${project.slug}`;
+    // 按 group 聚成分组（保持 pages 原顺序）
+    const groups: { title: string; items: ProjectPage[] }[] = [];
+    for (const p of pages) {
+      const title = p.group ?? "";
+      const last = groups[groups.length - 1];
+      if (last && last.title === title) last.items.push(p);
+      else groups.push({ title, items: [p] });
+    }
     return (
       <aside className="hidden w-[220px] shrink-0 xl:block">
         <div className="sticky top-20 max-h-[calc(100vh-7rem)] overflow-y-auto pr-1 thin-scroll">
@@ -47,25 +55,36 @@ export default function ProjectSidebar({
               概览
             </Link>
 
-            {pages.map((p) => {
-              const active = activePage === p.slug;
-              return (
-                <Link
-                  key={p.slug}
-                  href={`${base}/${p.slug}`}
-                  className={`relative block rounded-md px-2 py-1.5 text-[13px] leading-snug transition-colors ${
-                    active
-                      ? "bg-accent/10 font-medium text-accent"
-                      : "text-text-secondary hover:bg-bg-soft hover:text-text-primary"
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent" />
-                  )}
-                  <span className="line-clamp-2">{p.title}</span>
-                </Link>
-              );
-            })}
+            {groups.map((g, gi) => (
+              <div key={gi} className={g.title ? "mt-3" : ""}>
+                {g.title && (
+                  <div className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                    {g.title}
+                  </div>
+                )}
+                <div className="flex flex-col gap-0.5">
+                  {g.items.map((p) => {
+                    const active = activePage === p.slug;
+                    return (
+                      <Link
+                        key={p.slug}
+                        href={`${base}/${p.slug}`}
+                        className={`relative block rounded-md px-2 py-1.5 text-[13px] leading-snug transition-colors ${
+                          active
+                            ? "bg-accent/10 font-medium text-accent"
+                            : "text-text-secondary hover:bg-bg-soft hover:text-text-primary"
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent" />
+                        )}
+                        <span className="line-clamp-2">{p.title}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
           <div className="my-3 border-t border-border" />

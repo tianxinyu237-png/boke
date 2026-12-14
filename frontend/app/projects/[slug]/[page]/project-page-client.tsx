@@ -19,22 +19,33 @@ export default function ProjectPageClient({
 }) {
   const reduce = useReducedMotion();
   const [html, setHtml] = useState("");
-  const [loading, setLoading] = useState(!!page.md);
+  const [loading, setLoading] = useState(!!(page.md || page.file));
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!page.md) return;
+    if (!page.md && !page.file) return;
     let cancelled = false;
     (async () => {
       try {
+        let md = page.md ?? "";
+        if (page.file) {
+          const r = await fetch(`/content/projects/${project.slug}/${page.file}`);
+          if (r.ok) md = await r.text();
+        }
+        if (!md.trim()) {
+          if (!cancelled) setFailed(true);
+          return;
+        }
         const res = await fetch("/render-markdown", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ md: page.md }),
+          body: JSON.stringify({ md }),
         });
         const data = await res.json();
         if (!cancelled && data.html) setHtml(data.html);
+        else if (!cancelled) setFailed(true);
       } catch {
-        // keep whatever rendered
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -42,11 +53,11 @@ export default function ProjectPageClient({
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, project.slug]);
 
   const isVideo = page.kind === "video";
   const isBom = page.kind === "bom";
-  const hasMd = !!page.md;
+  const hasMd = !!(page.md || page.file);
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] gap-8 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
@@ -79,7 +90,9 @@ export default function ProjectPageClient({
             {hasMd && !isVideo && (
               <section className="mt-6">
                 {loading ? (
-                  <p className="text-sm text-text-muted">加载中…</p>
+                  <p className="text-sm text-text-muted">正在渲染文档…</p>
+                ) : failed ? (
+                  <p className="text-sm text-text-muted">文档读不出来，检查 /content/projects/{project.slug}/{page.file}</p>
                 ) : (
                   <article
                     className="prose max-w-none text-text-secondary"

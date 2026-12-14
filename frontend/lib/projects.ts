@@ -13,6 +13,17 @@ export interface BomItem {
   note?: string;
 }
 
+export interface ProjectAttachment {
+  name: string;
+  url: string;
+}
+
+export interface ProjectChangelog {
+  date: string;
+  tag?: string;
+  text: string;
+}
+
 export type ProjectPageKind = "md" | "bom" | "video";
 
 /** 项目内子页面：材料清单 / 步骤 / 演示视频 … */
@@ -42,6 +53,14 @@ export interface Project {
   features?: string[];
   screenshots?: string[];
   links?: ProjectLink[];
+  // 立创式项目头部信息（均可选）
+  cover?: string;
+  cost?: string;
+  license?: string;
+  created?: string;
+  updated?: string;
+  attachments?: ProjectAttachment[];
+  changelog?: ProjectChangelog[];
   // 项目内目录（有值则左侧栏改成项目导航）
   pages?: ProjectPage[];
 }
@@ -514,6 +533,21 @@ function normalizeProject(p: any): Project {
     screenshots: Array.isArray(p.screenshots) ? p.screenshots : [],
     links: Array.isArray(p.links)
       ? p.links.map((l: any) => ({ label: l.label ?? l.name ?? "", url: l.url ?? "" }))
+      : [],
+    cover: p.cover ?? "",
+    cost: p.cost != null ? String(p.cost) : "",
+    license: p.license ?? "",
+    created: p.created ?? "",
+    updated: p.updated ?? "",
+    attachments: Array.isArray(p.attachments)
+      ? p.attachments
+          .map((a: any) => ({ name: a.name ?? "", url: a.url ?? "" }))
+          .filter((a: ProjectAttachment) => a.name || a.url)
+      : [],
+    changelog: Array.isArray(p.changelog)
+      ? p.changelog
+          .map((c: any) => ({ date: c.date ?? "", tag: c.tag ?? "", text: c.text ?? "" }))
+          .filter((c: ProjectChangelog) => c.date || c.text)
       : [],
     pages: normalizePages(p.pages),
   };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Project, ProjectLink } from "@/lib/projects";
+import type { Project, ProjectAttachment, ProjectChangelog, ProjectLink } from "@/lib/projects";
 import { AdminButton, AdminInput, AdminTextarea, AdminConfirmDialog, showToast } from "./ui";
 
 interface Props {
@@ -20,6 +20,13 @@ const emptyDraft = (): Project => ({
   features: [],
   screenshots: [],
   links: [],
+  cover: "",
+  cost: "",
+  license: "",
+  created: "",
+  updated: "",
+  attachments: [],
+  changelog: [],
 });
 
 // 中文/空格等生成 URL 友好 slug:仅保留字母数字连字符
@@ -44,6 +51,33 @@ function parseLinks(text: string): ProjectLink[] {
     });
 }
 
+// 每行: 文件名|网址
+function parseAttachments(text: string): ProjectAttachment[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const idx = line.indexOf("|");
+      if (idx === -1) return { name: line, url: line };
+      return { name: line.slice(0, idx).trim(), url: line.slice(idx + 1).trim() };
+    });
+}
+
+// 每行: 日期|类型|说明  （类型可省 → 减年-月-日|说明）
+function parseChangelog(text: string): ProjectChangelog[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const parts = line.split("|").map((x) => x.trim());
+      if (parts.length >= 3) return { date: parts[0], tag: parts[1], text: parts.slice(2).join(" | ") };
+      if (parts.length === 2) return { date: parts[0], tag: "", text: parts[1] };
+      return { date: "", tag: "", text: parts[0] };
+    });
+}
+
 function linesToArray(text: string): string[] {
   return text.split("\n").map((s) => s.trim()).filter(Boolean);
 }
@@ -62,6 +96,8 @@ export default function ProjectsEditor({ projects, onChange }: Props) {
         features: [...(p.features || [])],
         screenshots: [...(p.screenshots || [])],
         links: [...(p.links || [])],
+        attachments: [...(p.attachments || [])],
+        changelog: [...(p.changelog || [])],
       },
     });
   }
@@ -112,7 +148,14 @@ export default function ProjectsEditor({ projects, onChange }: Props) {
     "w-6 h-6 rounded-md bg-bg-mute hover:bg-bg-mute/60 text-text-muted hover:text-text-primary transition-colors flex items-center justify-center";
 
   const hasDetail = (p: Project) =>
-    !!(p.longDesc || (p.features && p.features.length) || (p.screenshots && p.screenshots.length) || (p.links && p.links.length));
+    !!(
+      p.longDesc ||
+      (p.features && p.features.length) ||
+      (p.screenshots && p.screenshots.length) ||
+      (p.links && p.links.length) ||
+      (p.attachments && p.attachments.length) ||
+      (p.changelog && p.changelog.length)
+    );
 
   // 编辑/新增共用的表单(editing 非 null 时才可调用)
   function renderForm() {
@@ -181,6 +224,52 @@ export default function ProjectsEditor({ projects, onChange }: Props) {
               value={(editing.draft.screenshots || []).join("\n")}
               onChange={(e) => updateDraft({ screenshots: linesToArray(e.target.value) })}
               placeholder="https://example.com/screenshot1.png"
+              rows={3}
+            />
+            <AdminInput
+              label="封面图 URL(顶部大图;留空则用第一张截图)"
+              value={editing.draft.cover || ""}
+              onChange={(e) => updateDraft({ cover: e.target.value })}
+              placeholder="https://example.com/cover.png"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <AdminInput
+                label="复刻成本(元,只填数字)"
+                value={editing.draft.cost || ""}
+                onChange={(e) => updateDraft({ cost: e.target.value })}
+                placeholder="587"
+              />
+              <AdminInput
+                label="开源协议"
+                value={editing.draft.license || ""}
+                onChange={(e) => updateDraft({ license: e.target.value })}
+                placeholder="MIT / GPL 3.0"
+              />
+              <AdminInput
+                label="创建时间"
+                value={editing.draft.created || ""}
+                onChange={(e) => updateDraft({ created: e.target.value })}
+                placeholder="2026-11-20"
+              />
+              <AdminInput
+                label="更新时间"
+                value={editing.draft.updated || ""}
+                onChange={(e) => updateDraft({ updated: e.target.value })}
+                placeholder="2026-12-14"
+              />
+            </div>
+            <AdminTextarea
+              label="附件(每行:文件名|网址,详情页「附件」表格展示)"
+              value={(editing.draft.attachments || []).map((a) => `${a.name}|${a.url}`).join("\n")}
+              onChange={(e) => updateDraft({ attachments: parseAttachments(e.target.value) })}
+              placeholder={"固件源码.zip|/uploads/hexapod-firmware.zip\n原理图.pdf|/uploads/hexapod-sch.pdf"}
+              rows={3}
+            />
+            <AdminTextarea
+              label="更新日志(每行:日期|类型|说明,类型如 新增/Fix/优化)"
+              value={(editing.draft.changelog || []).map((c) => [c.date, c.tag, c.text].filter(Boolean).join("|")).join("\n")}
+              onChange={(e) => updateDraft({ changelog: parseChangelog(e.target.value) })}
+              placeholder={"2026-12-14|新增|F103 采集板接入\n2026-12-10|Fix|修复 485 校时丢帧"}
               rows={3}
             />
             <AdminTextarea

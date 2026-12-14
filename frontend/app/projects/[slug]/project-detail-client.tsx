@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ListBullets } from "@phosphor-icons/react";
 import type { Project } from "@/lib/projects";
 import { extractToc, slugifyHeading, type TocItem } from "@/lib/toc";
 import ProjectSidebar from "@/components/project-sidebar";
 
 type MiniProject = { slug: string; name: string };
+
+type NavItem = { id: string; label: string };
 
 export default function ProjectDetailClient({
   project,
@@ -46,24 +47,36 @@ export default function ProjectDetailClient({
     };
   }, [body, project.longDesc]);
 
-  const isOnline = !!project.url && project.url.startsWith("http");
-  const isWip = !isOnline && /进行中|规划|开发中|TODO/i.test(project.desc || "");
-  const statusLabel = isOnline ? "线上" : isWip ? "进行中" : "项目";
-  const statusClass = isOnline
-    ? "bg-emerald-500/15 text-emerald-400"
-    : isWip
-    ? "bg-amber-500/15 text-amber-400"
-    : "bg-accent/10 text-accent";
+  const features = project.features || [];
+  const attachments = project.attachments || [];
+  const changelog = project.changelog || [];
+  const links = project.links || [];
+  const screenshots = project.screenshots || [];
+  const cover = project.cover || screenshots[0] || "";
+  // 没单独配封面时第一张截图被拿去当封面了，画廊里不再重复放它
+  const gallery = project.cover ? screenshots : screenshots.slice(1);
 
-  const hasGallery = (project.screenshots || []).length > 0;
-  const hasFeatures = (project.features || []).length > 0;
-  const hasLinks = (project.links || []).length > 0;
+  const hasFeatures = features.length > 0;
+  const hasLinks = links.length > 0;
+  const hasAttachments = attachments.length > 0;
+  const hasChangelog = changelog.length > 0;
 
-  /* ───────────── 右侧目录（TOC）───────────── */
+  /* ───────────── 分区导航（描述各 h2 + 定块）───────────── */
   const toc = useMemo<TocItem[]>(
     () => extractToc(project.longDesc || "", 2),
     [project.longDesc]
   );
+
+  const navItems = useMemo<NavItem[]>(() => {
+    const items: NavItem[] = [];
+    if (toc.length) items.push(...toc.map((t) => ({ id: t.id, label: t.text })));
+    else if (project.longDesc) items.push({ id: "desc", label: "描述" });
+    if (hasFeatures) items.push({ id: "features", label: "特性亮点" });
+    if (hasAttachments) items.push({ id: "attachments", label: "附件" });
+    if (hasChangelog) items.push({ id: "changelog", label: "更新日志" });
+    if (hasLinks) items.push({ id: "links", label: "相关链接" });
+    return items;
+  }, [toc, project.longDesc, hasFeatures, hasAttachments, hasChangelog, hasLinks]);
 
   // 正文由 /render-markdown 注入，HTML 里的标题没有 id。
   // 关键：在字符串层面把 id 烘进去 —— 不能用「渲染后改 DOM」的 effect，
@@ -89,18 +102,18 @@ export default function ProjectDetailClient({
     }
   }, [body]);
 
-  // 滚动高亮当前章节
+  // 滚动高亮当前分区
   useEffect(() => {
-    if (!toc.length) return;
+    if (!navItems.length) return;
     const compute = () => {
       let current = "";
-      for (const t of toc) {
+      for (const t of navItems) {
         const el = document.getElementById(t.id);
         if (!el) continue;
-        if (el.getBoundingClientRect().top - 120 <= 0) current = t.id;
+        if (el.getBoundingClientRect().top - 130 <= 0) current = t.id;
         else break;
       }
-      setActiveId(current || toc[0]?.id || "");
+      setActiveId(current || navItems[0]?.id || "");
     };
     compute();
     window.addEventListener("scroll", compute, { passive: true });
@@ -109,14 +122,28 @@ export default function ProjectDetailClient({
       window.removeEventListener("scroll", compute);
       window.removeEventListener("resize", compute);
     };
-  }, [toc, body]);
+  }, [navItems, body]);
 
   const jump = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY - 92;
+    const top = el.getBoundingClientRect().top + window.scrollY - 118;
     window.scrollTo({ top, behavior: "smooth" });
   };
+
+  const meta: { label: string; value: ReactNode }[] = [];
+  if (project.cost)
+    meta.push({
+      label: "复刻成本",
+      value: (
+        <span className="text-red-500">
+          ￥<span className="text-[16px] font-semibold">{project.cost}</span>
+        </span>
+      ),
+    });
+  if (project.license) meta.push({ label: "开源协议", value: project.license });
+  if (project.created) meta.push({ label: "创建时间", value: project.created });
+  if (project.updated) meta.push({ label: "更新时间", value: project.updated });
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] gap-8 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
@@ -125,7 +152,7 @@ export default function ProjectDetailClient({
 
       {/* ───────── 中：正文 ───────── */}
       <div className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-[820px]">
+        <div className="mx-auto w-full max-w-[880px]">
           <motion.div
             initial={reduce ? {} : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -133,43 +160,75 @@ export default function ProjectDetailClient({
           >
             <Link
               href="/projects"
-              className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent transition-colors mb-6 xl:hidden"
+              className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent transition-colors mb-5 xl:hidden"
             >
               ← 全部项目
             </Link>
 
-            {/* 标题区 */}
+            {/* ───────── 头部：封面 → 标题 → 简介 → 信息条 ───────── */}
             <header className="mb-8">
-              <div className="flex flex-wrap items-center gap-2.5 mb-3">
-                <span className={`text-[10px] px-2.5 py-1 rounded-full ${statusClass}`}>{statusLabel}</span>
-                {project.tags?.map((t) => (
-                  <span key={t} className="px-2 py-0.5 rounded-md text-[10px] bg-bg-mute text-text-muted">
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary mb-3 leading-[1.15]">
+              {cover && (
+                <div className="mb-6 overflow-hidden rounded-2xl border border-border bg-bg-soft">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cover}
+                    alt={project.name}
+                    className="aspect-[21/9] w-full object-cover"
+                  />
+                </div>
+              )}
+
+              <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-text-primary leading-[1.15]">
                 {project.name}
               </h1>
-              {project.desc && <p className="text-sm text-text-secondary leading-relaxed">{project.desc}</p>}
-              {project.url && (
-                <a
-                  href={project.url}
-                  target={isOnline ? "_blank" : undefined}
-                  rel={isOnline ? "noopener noreferrer" : undefined}
-                  className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent/10 text-accent hover:bg-accent/20 transition-colors"
-                >
-                  访问项目
-                  <span aria-hidden>↗</span>
-                </a>
+
+              {project.desc && (
+                <p className="mt-3.5 text-[15px] text-text-secondary leading-relaxed">
+                  {project.desc}
+                </p>
+              )}
+
+              {meta.length > 0 && (
+                <div className="mt-5 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-border pt-4 text-xs text-text-muted">
+                  {meta.map((m) => (
+                    <span key={m.label} className="inline-flex items-center gap-1.5">
+                      <span>{m.label}：</span>
+                      <span className="text-text-secondary">{m.value}</span>
+                    </span>
+                  ))}
+                </div>
               )}
             </header>
 
+            {/* ───────── 分区导航（sticky）───────── */}
+            {navItems.length > 0 && (
+              <nav className="sticky top-14 z-40 -mx-4 mb-8 border-b border-border/70 bg-bg/85 px-4 py-2 backdrop-blur-md">
+                <div className="flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {navItems.map((it) => {
+                    const active = activeId === it.id;
+                    return (
+                      <button
+                        key={it.id}
+                        onClick={() => jump(it.id)}
+                        className={`relative shrink-0 rounded-lg px-3 py-1.5 text-[13px] leading-snug transition-colors ${
+                          active
+                            ? "bg-accent/10 font-medium text-accent"
+                            : "text-text-muted hover:bg-bg-soft hover:text-text-primary"
+                        }`}
+                      >
+                        {it.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            )}
+
             {/* 截图画廊 */}
-            {hasGallery && (
+            {gallery.length > 0 && (
               <section className="mb-8">
-                <div className={`grid gap-3 ${(project.screenshots || []).length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
-                  {(project.screenshots || []).map((src, i) => (
+                <div className={`grid gap-3 ${gallery.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  {gallery.map((src, i) => (
                     <a
                       key={i}
                       href={src}
@@ -193,7 +252,7 @@ export default function ProjectDetailClient({
 
             {/* 详细介绍 */}
             {project.longDesc && (
-              <section className="mb-10">
+              <section id="desc" className="mb-10 scroll-mt-28">
                 <article
                   ref={articleRef}
                   className="prose max-w-none text-text-secondary"
@@ -204,10 +263,10 @@ export default function ProjectDetailClient({
 
             {/* 特性亮点 */}
             {hasFeatures && (
-              <section className="mb-10">
+              <section id="features" className="mb-10 scroll-mt-28">
                 <h2 className="text-lg font-semibold text-text-primary mb-4">特性亮点</h2>
                 <ul className="space-y-2.5">
-                  {(project.features || []).map((f, i) => (
+                  {features.map((f, i) => (
                     <li key={i} className="flex items-start gap-2.5 text-sm text-text-secondary leading-relaxed">
                       <span className="mt-0.5 w-4 h-4 rounded-full bg-accent/10 text-accent flex items-center justify-center text-[10px] shrink-0">
                         ✓
@@ -219,12 +278,74 @@ export default function ProjectDetailClient({
               </section>
             )}
 
+            {/* 附件 */}
+            {hasAttachments && (
+              <section id="attachments" className="mb-10 scroll-mt-28">
+                <h2 className="text-lg font-semibold text-text-primary mb-4">附件</h2>
+                <div className="glass-card overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-xs text-text-muted">
+                        <th className="w-16 px-4 py-2.5 font-medium">序号</th>
+                        <th className="px-4 py-2.5 font-medium">文件名称</th>
+                        <th className="w-24 px-4 py-2.5 font-medium text-right">下载</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {attachments.map((a, i) => (
+                        <tr key={`${a.name}-${i}`} className="border-b border-border/60 last:border-0">
+                          <td className="px-4 py-2.5 text-text-muted tabular-nums">{i + 1}</td>
+                          <td className="px-4 py-2.5 text-text-primary break-all">{a.name}</td>
+                          <td className="px-4 py-2.5 text-right">
+                            <a
+                              href={a.url}
+                              target={a.url.startsWith("http") ? "_blank" : undefined}
+                              rel={a.url.startsWith("http") ? "noopener noreferrer" : undefined}
+                              download={a.url.startsWith("http") ? undefined : true}
+                              className="text-accent hover:underline"
+                            >
+                              下载 ↗
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* 更新日志 */}
+            {hasChangelog && (
+              <section id="changelog" className="mb-10 scroll-mt-28">
+                <h2 className="text-lg font-semibold text-text-primary mb-4">更新日志</h2>
+                <ol className="relative ml-1.5 space-y-5 border-l border-border pl-5">
+                  {changelog.map((c, i) => (
+                    <li key={i} className="relative">
+                      <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-accent/70 ring-4 ring-bg" />
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                        {c.date && <span className="tabular-nums">{c.date}</span>}
+                        {c.tag && (
+                          <span className="rounded px-1.5 py-0.5 text-[10px] bg-accent/10 text-accent">
+                            {c.tag}
+                          </span>
+                        )}
+                      </div>
+                      {c.text && (
+                        <p className="mt-1 text-sm text-text-secondary leading-relaxed">{c.text}</p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
             {/* 链接组 */}
             {hasLinks && (
-              <section className="mb-10">
+              <section id="links" className="mb-10 scroll-mt-28">
                 <h2 className="text-lg font-semibold text-text-primary mb-4">相关链接</h2>
                 <div className="flex flex-wrap gap-2.5">
-                  {(project.links || []).map((l, i) => (
+                  {links.map((l, i) => (
                     <a
                       key={i}
                       href={l.url}
@@ -241,39 +362,6 @@ export default function ProjectDetailClient({
           </motion.div>
         </div>
       </div>
-
-      {/* ───────── 右：本页目录 ───────── */}
-      {toc.length > 1 && (
-        <aside className="hidden w-[196px] shrink-0 xl:block">
-          <div className="sticky top-20 max-h-[calc(100vh-7rem)] overflow-y-auto pr-1 thin-scroll">
-            <div className="mb-2 flex items-center gap-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-              <ListBullets className="h-3.5 w-3.5" />
-              本页目录
-            </div>
-            <nav className="flex flex-col gap-0.5">
-              {toc.map((t) => {
-                const active = activeId === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => jump(t.id)}
-                    className={`relative rounded-md py-1.5 pl-2 pr-2 text-left text-[12.5px] leading-snug transition-colors ${
-                      active
-                        ? "bg-accent/10 font-medium text-accent"
-                        : "text-text-muted hover:bg-bg-soft hover:text-text-primary"
-                    }`}
-                  >
-                    {active && (
-                      <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent" />
-                    )}
-                    <span className="line-clamp-2">{t.text}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        </aside>
-      )}
     </div>
   );
 }

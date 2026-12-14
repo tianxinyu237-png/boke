@@ -8,7 +8,7 @@
 
 ## 全景
 
-![](01-数据链路总览.png)
+![](/content/projects/hexapod/img/data-flow.png)
 
 ---
 

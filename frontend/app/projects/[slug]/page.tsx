@@ -22,10 +22,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function ProjectDetailPage({ params }: Params) {
-  const project = await getProjectBySlugServer(params.slug);
+  const [project, cfg] = await Promise.all([
+    getProjectBySlugServer(params.slug),
+    loadProjectsConfigServer().catch(() => null),
+  ]);
   if (!project) notFound();
+
+  // 左侧导航用的项目清单（只要 slug + name，别把整份配置塞进 RSC payload）
+  const allProjects = (cfg?.projects ?? [])
+    .map((p) => ({ slug: p.slug || "", name: p.name || "" }))
+    .filter((p) => p.slug && p.name);
 
   // Markdown body is rendered on the client via /render-markdown
   // (keeps heavy shiki work out of the server render path).
-  return <ProjectDetailClient project={project} html="" />;
+  return <ProjectDetailClient project={project} html="" allProjects={allProjects} />;
 }

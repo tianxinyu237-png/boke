@@ -4,6 +4,27 @@ export interface ProjectLink {
   url: string;
 }
 
+export interface BomItem {
+  name: string;
+  spec?: string;
+  qty?: string;
+  price?: string;
+  link?: string;
+  note?: string;
+}
+
+export type ProjectPageKind = "md" | "bom" | "video";
+
+/** 项目内子页面：材料清单 / 步骤 / 演示视频 … */
+export interface ProjectPage {
+  slug: string;
+  title: string;
+  kind?: ProjectPageKind;
+  md?: string;
+  items?: BomItem[];
+  url?: string;
+}
+
 export interface Project {
   name: string;
   url?: string;
@@ -16,6 +37,8 @@ export interface Project {
   features?: string[];
   screenshots?: string[];
   links?: ProjectLink[];
+  // 项目内目录（有值则左侧栏改成项目导航）
+  pages?: ProjectPage[];
 }
 
 export interface ProjectsConfig {
@@ -67,6 +90,31 @@ export const DEFAULT_PROJECTS: ProjectsConfig = {
         { label: "手柄遥控台", url: "/gamepad" },
         { label: "六足仿真台", url: "/hexapod" },
       ],
+      pages: [
+        {
+          slug: "materials",
+          title: "材料清单",
+          kind: "bom",
+          items: [
+            { name: "主控", spec: "STM32F407VET6 核心板", qty: "1", price: "" },
+            { name: "舵机", spec: "MG996R（20kg·cm 金属齿）", qty: "18", price: "" },
+            { name: "舵机驱动", spec: "PCA9685 16 路 PWM（I2C 0x40 / 0x41）", qty: "2", price: "" },
+            { name: "姿态传感器", spec: "JY61P（串口 IMU）", qty: "1", price: "" },
+            { name: "摄像头", spec: "ESP32-S3 + OV5640", qty: "1", price: "" },
+            { name: "手柄", spec: "冰原狼 4（XInput）", qty: "1", price: "" },
+            { name: "供电", spec: "12V 电池 + 5V/2A 降压", qty: "1 套", price: "" },
+          ],
+          md: "整机 BOM 约 **¥587**。零件图鉴见 [docs/img/parts](https://github.com/tianxinyu237-png/Hexapod-Robot/tree/master/docs/img/parts)。",
+        },
+        { slug: "step-1", title: "01 · 到货验货 → 烧录成功", kind: "md", md: "" },
+        { slug: "step-2", title: "02 · CubeMX 配置", kind: "md", md: "" },
+        { slug: "step-3", title: "03 · I2C 扫描 · PCA9685", kind: "md", md: "" },
+        { slug: "step-4", title: "04 · 单舵机扫角", kind: "md", md: "" },
+        { slug: "step-5", title: "05 · 装配前必读", kind: "md", md: "" },
+        { slug: "step-6", title: "06 · 供电与分电", kind: "md", md: "" },
+        { slug: "step-7", title: "07 · WiFi 无线控制", kind: "md", md: "" },
+        { slug: "video", title: "演示视频", kind: "video", url: "" },
+      ],
     },
     {
       name: "devlog 博客",
@@ -88,6 +136,30 @@ const API_BASE = typeof window !== "undefined"
   ? (process.env.NEXT_PUBLIC_API_URL || "/api")
   : "/api";
 
+function normalizePages(raw: any): ProjectPage[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ProjectPage[] = raw
+    .filter((x: any) => x && x.slug && x.title)
+    .map((x: any) => ({
+      slug: String(x.slug),
+      title: String(x.title),
+      kind: x.kind === "bom" || x.kind === "video" ? x.kind : "md",
+      md: x.md ?? "",
+      url: x.url ?? "",
+      items: Array.isArray(x.items)
+        ? x.items.map((it: any) => ({
+            name: it.name ?? "",
+            spec: it.spec ?? "",
+            qty: it.qty != null ? String(it.qty) : "",
+            price: it.price != null ? String(it.price) : "",
+            link: it.link ?? "",
+            note: it.note ?? "",
+          }))
+        : [],
+    }));
+  return out.length ? out : undefined;
+}
+
 function normalizeProject(p: any): Project {
   return {
     name: p.name ?? "",
@@ -102,6 +174,7 @@ function normalizeProject(p: any): Project {
     links: Array.isArray(p.links)
       ? p.links.map((l: any) => ({ label: l.label ?? l.name ?? "", url: l.url ?? "" }))
       : [],
+    pages: normalizePages(p.pages),
   };
 }
 
@@ -158,6 +231,7 @@ export async function loadProjectsConfigServer(): Promise<ProjectsConfig> {
       parsed.projects = parsed.projects.map((p: Project & { description?: string }) => ({
         ...p,
         desc: p.desc ?? p.description ?? "",
+        pages: normalizePages(p.pages),
       }));
     }
     return { ...DEFAULT_PROJECTS, ...parsed };

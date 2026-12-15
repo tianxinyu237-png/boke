@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import type { Project } from "@/lib/projects";
 import { extractToc, slugifyHeading, type TocItem } from "@/lib/toc";
-import ProjectSidebar from "@/components/project-sidebar";
+import ProjectRail from "@/components/project-rail";
 
 type MiniProject = { slug: string; name: string };
 
@@ -146,13 +146,10 @@ export default function ProjectDetailClient({
   if (project.updated) meta.push({ label: "更新时间", value: project.updated });
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] gap-8 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
-      {/* ───────── 左：项目导航（有 pages 走项目内导航，否则退回项目列表）───────── */}
-      <ProjectSidebar project={project} allProjects={allProjects} activePage={null} />
-
-      {/* ───────── 中：正文 ───────── */}
+    <div className="mx-auto flex w-full max-w-[1260px] gap-10 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
+      {/* ───────── 主栏 ───────── */}
       <div className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-[880px]">
+        <div className="w-full max-w-[900px]">
           <motion.div
             initial={reduce ? {} : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -160,27 +157,29 @@ export default function ProjectDetailClient({
           >
             <Link
               href="/projects"
-              className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent transition-colors mb-5 xl:hidden"
+              className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent transition-colors mb-4"
             >
               ← 全部项目
             </Link>
 
-            {/* ───────── 头部：封面 → 标题 → 简介 → 信息条 ───────── */}
-            <header className="mb-8">
-              {cover && (
-                <div className="mb-6 overflow-hidden rounded-2xl border border-border bg-bg-soft">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={cover}
-                    alt={project.name}
-                    className="aspect-[21/9] w-full object-cover"
-                  />
-                </div>
-              )}
-
+            {/* ───────── 头部：标题 → 标签 → 简介 → 信息条 → 封面 ───────── */}
+            <header className="mb-7">
               <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-text-primary leading-[1.15]">
                 {project.name}
               </h1>
+
+              {project.tags && project.tags.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {project.tags.map((t) => (
+                    <span
+                      key={t}
+                      className="rounded-full border border-accent/25 bg-accent/10 px-2.5 py-[3px] text-[11.5px] leading-none text-accent"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {project.desc && (
                 <p className="mt-3.5 text-[15px] text-text-secondary leading-relaxed">
@@ -189,13 +188,24 @@ export default function ProjectDetailClient({
               )}
 
               {meta.length > 0 && (
-                <div className="mt-5 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-border pt-4 text-xs text-text-muted">
+                <div className="mt-4 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-border pt-3.5 text-xs text-text-muted">
                   {meta.map((m) => (
                     <span key={m.label} className="inline-flex items-center gap-1.5">
                       <span>{m.label}：</span>
                       <span className="text-text-secondary">{m.value}</span>
                     </span>
                   ))}
+                </div>
+              )}
+
+              {cover && (
+                <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-bg-soft">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cover}
+                    alt={project.name}
+                    className="aspect-[21/9] w-full object-cover"
+                  />
                 </div>
               )}
             </header>
@@ -362,6 +372,16 @@ export default function ProjectDetailClient({
           </motion.div>
         </div>
       </div>
+
+      {/* ───────── 右栏：关于本站 + 本页目录 + 项目文档 ───────── */}
+      <ProjectRail
+        project={project}
+        allProjects={allProjects}
+        activePage={null}
+        toc={navItems}
+        tocActive={activeId}
+        onTocJump={jump}
+      />
     </div>
   );
 }

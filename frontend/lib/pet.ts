@@ -43,8 +43,104 @@ export interface PetConfig {
 }
 
 export const PET_MODELS = [
+  { value: "/pets/fatfish/idle.webm", label: "🐳 大肥鱼(DeepSeek 蓝鲸)" },
   { value: "hijiki/hijiki.model.json", label: "🐈 hijiki 灰猫(内置)" },
 ];
+
+/**
+ * 每个模型自带一套人设。后台切换模型时把预设套上去，
+ * 免得换成鱼还满嘴"喵"。用户在后台改过的文案优先，这里只做切换瞬间的填充。
+ */
+export const PET_MODEL_PRESETS: Record<string, Partial<PetConfig>> = {
+  "/pets/fatfish/idle.webm": {
+    petName: "大肥鱼",
+    welcomeLines: [
+      "……咕噜（浮上来了）",
+      "你来啦，我就在这漂着",
+      "我是{name}，吃白饭的那种",
+    ].join("\n"),
+    clickLines: [
+      "戳我干嘛，我又不会吐泡泡",
+      "……咕噜咕噜",
+      "再戳我喷水给你看",
+      "喂，看文章去啊",
+      "我是鱼，不是玩具",
+    ].join("\n"),
+    petLines: [
+      "……（被摸得翻了个面）",
+      "咕噜咕噜，鳍都软了",
+      "再摸摸，我尾巴给你摇一下",
+      "嗯……这里很舒服",
+    ].join("\n"),
+    feedLines: [
+      "白饭！我就吃这个",
+      "咔嚓咔嚓……没有刺，好评",
+      "唔姆，记住你的味道了",
+      "好感度涨了，我很现实的",
+    ].join("\n"),
+    idleLines: [
+      "今天也要加油哦",
+      "代码看累了吧，歇会儿",
+      "这篇写得挺认真的",
+      "我就在这漂着，你忙你的",
+      "喜欢的话记得点个赞",
+    ].join("\n"),
+    angryLines: [
+      "别戳了，我要翻白肚了",
+      "你当我是玩具吗",
+      "哼，三秒不理你",
+      "再戳我翻面给你看",
+    ].join("\n"),
+    levelUpLines: [
+      "我们已经是「%s」啦",
+      "羁绊升级：%s。以后我罩你",
+    ].join("\n"),
+  },
+  "hijiki/hijiki.model.json": {
+    petName: "小猫",
+    welcomeLines: [
+      "欢迎来到我的博客，喵～",
+      "你来啦！今天想看点什么？",
+      "你好呀～我是{name}，陪你逛博客",
+    ].join("\n"),
+    clickLines: [
+      "喵？叫我干嘛～",
+      "别点啦，再点我要害羞了！",
+      "嘿嘿，被发现了～",
+      "要不要去看看其他文章？",
+      "敲键盘累了？摸摸我放松一下",
+    ].join("\n"),
+    petLines: [
+      "喵呜～好舒服……",
+      "呼噜呼噜……再摸摸",
+      "蹭蹭你～",
+      "最喜欢被摸头了",
+    ].join("\n"),
+    feedLines: [
+      "小鱼干！谢谢投喂！",
+      "咔嚓咔嚓……好吃！",
+      "唔姆，记住你的味道了",
+      "嘿嘿，好感度又涨啦",
+    ].join("\n"),
+    idleLines: [
+      "今天也要加油哦～",
+      "代码写累了就休息一下吧",
+      "这篇文章写得真认真呢",
+      "摸摸鱼，看看窗外吧",
+      "喜欢的话记得点赞哦",
+    ].join("\n"),
+    angryLines: [
+      "喵！再戳我要生气了！",
+      "别闹了啦！",
+      "你当我是玩具吗！",
+      "哼！暂时不理你三秒",
+    ].join("\n"),
+    levelUpLines: [
+      "我们已经是「%s」啦！",
+      "羁绊升级：%s！以后多多关照喵",
+    ].join("\n"),
+  },
+};
 
 export const POSITIONS = [
   { value: "left", label: "左下角" },
@@ -71,50 +167,16 @@ export const DEFAULT_PET: PetConfig = {
   mobileScale: 0.5,
   opacityDefault: 0.8,
   opacityOnHover: 0.2,
-  modelPath: "hijiki/hijiki.model.json",
+  modelPath: "/pets/fatfish/idle.webm",
   modelScale: 1,
-  petName: "小猫",
-  welcomeLines: [
-    "欢迎来到我的博客，喵～",
-    "你来啦！今天想看点什么？",
-    "你好呀～我是{name}，陪你逛博客",
-  ].join("\n"),
-  clickLines: [
-    "喵？叫我干嘛～",
-    "别点啦，再点我要害羞了！",
-    "嘿嘿，被发现了～",
-    "要不要去看看其他文章？",
-    "敲键盘累了？摸摸我放松一下",
-  ].join("\n"),
-  petLines: [
-    "喵呜～好舒服……",
-    "呼噜呼噜……再摸摸",
-    "蹭蹭你～",
-    "最喜欢被摸头了",
-  ].join("\n"),
-  feedLines: [
-    "小鱼干！谢谢投喂！",
-    "咔嚓咔嚓……好吃！",
-    "唔姆，记住你的味道了",
-    "嘿嘿，好感度又涨啦",
-  ].join("\n"),
-  idleLines: [
-    "今天也要加油哦～",
-    "代码写累了就休息一下吧",
-    "这篇文章写得真认真呢",
-    "摸摸鱼，看看窗外吧",
-    "喜欢的话记得点赞哦",
-  ].join("\n"),
-  angryLines: [
-    "喵！再戳我要生气了！",
-    "别闹了啦！",
-    "你当我是玩具吗！",
-    "哼！暂时不理你三秒",
-  ].join("\n"),
-  levelUpLines: [
-    "我们已经是「%s」啦！",
-    "羁绊升级：%s！以后多多关照喵",
-  ].join("\n"),
+  petName: "大肥鱼",
+  welcomeLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].welcomeLines!,
+  clickLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].clickLines!,
+  petLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].petLines!,
+  feedLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].feedLines!,
+  idleLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].idleLines!,
+  angryLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].angryLines!,
+  levelUpLines: PET_MODEL_PRESETS["/pets/fatfish/idle.webm"].levelUpLines!,
   welcomeEnabled: true,
   idleEnabled: true,
   idleInterval: 45,

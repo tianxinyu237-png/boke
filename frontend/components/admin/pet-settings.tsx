@@ -18,6 +18,7 @@ import {
   POSITIONS,
   PERSONALITIES,
   type PetConfig,
+  PET_MODEL_PRESETS,
 } from "@/lib/pet";
 
 function Switch({ on, onClick }: { on: boolean; onClick: () => void }) {
@@ -289,7 +290,12 @@ export default function PetSettings() {
               }
               onChange={(e) => {
                 if (e.target.value === "__custom__") return;
-                update("modelPath", e.target.value);
+                const mp = e.target.value;
+                // 切换模型时一并套上该形象的人设文案(鱼不会"喵")
+                const preset = PET_MODEL_PRESETS[mp];
+                setConfig((prev) =>
+                  prev ? { ...prev, ...(preset ?? {}), modelPath: mp } : prev
+                );
               }}
             >
               {PET_MODELS.map((m) => (
@@ -306,7 +312,7 @@ export default function PetSettings() {
           </div>
           <div>
             <label className={labelCls}>
-              自定义模型路径（相对 /live2d/models/，如 mycat/mycat.model.json；需自行上传文件到服务器 public/live2d/models/）
+              自定义模型路径（Live2D 填相对 /live2d/models/ 的路径如 mycat/mycat.model.json；WebM 桌宠填 /pets/ 开头的路径如 /pets/fatfish/idle.webm）
             </label>
             <input
               className={inputCls}
@@ -316,8 +322,9 @@ export default function PetSettings() {
             />
           </div>
           <p className="text-[11px] text-text-muted">
-            提示：模型与内置动画需放在 <code className="text-accent">frontend/public/live2d/models/&lt;名字&gt;/</code>
-            ，部署时随代码一起同步。
+            提示：Live2D 模型放 <code className="text-accent">frontend/public/live2d/models/&lt;名字&gt;/</code>；
+            WebM 桌宠放 <code className="text-accent">frontend/public/pets/&lt;名字&gt;/</code>，需带 VP9 透明通道。
+            两者都随代码一起部署。
           </p>
         </div>
       </div>

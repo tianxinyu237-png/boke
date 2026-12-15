@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Live2DRenderer, { PET_UI_Z } from "@/components/live2d-widget";
+import WebmPetRenderer from "@/components/webm-pet-widget";
 import {
   CONFIG_KEY,
   HIDDEN_KEY,
@@ -28,6 +29,9 @@ const CLICK_MAX_MS = 600; // 短按=点击
 const CLICK_WINDOW_MS = 1500;
 const ANGRY_COUNT = 5;
 const LEVELUP_DELAY_MS = 900;
+
+/** webm 桌宠不可用时的兜底模型（内置 Live2D 猫） */
+const FALLBACK_LIVE2D = "hijiki/hijiki.model.json";
 
 let uid = 0;
 
@@ -62,7 +66,15 @@ export default function PetCat() {
     }
   });
 
-  // Live2D canvas 就绪后才有定位基准
+  // webm 渲染失败(Safari 不支持 VP9 alpha / 素材缺失) → 回退 Live2D 猫
+  const [webmFailed, setWebmFailed] = useState(false);
+  /** 当前模型是不是 webm 桌宠(大肥鱼) */
+  const isWebm = /\.webm(\?|$)/i.test(cfg.modelPath);
+  useEffect(() => {
+    setWebmFailed(false);
+  }, [cfg.modelPath]);
+
+  // 渲染器就绪后才有定位基准(Live2D 给 canvas, webm 给 video)
   const [canvas, setCanvas] = useState<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLElement | null>(null);
   const uiRef = useRef<HTMLDivElement>(null);
@@ -553,9 +565,24 @@ export default function PetCat() {
 
   return (
     <>
-      {isTouch !== null && (
-        <Live2DRenderer
+      {isTouch !== null && isWebm && !webmFailed && (
+        <WebmPetRenderer
           modelPath={cfg.modelPath}
+          width={cfg.width}
+          mobileScale={cfg.mobileScale}
+          position={cfg.position}
+          bottomOffset={cfg.bottomOffset}
+          isTouch={isTouch}
+          onReady={(c) => {
+            canvasRef.current = c;
+            setCanvas(c);
+          }}
+          onError={() => setWebmFailed(true)}
+        />
+      )}
+      {isTouch !== null && (!isWebm || webmFailed) && (
+        <Live2DRenderer
+          modelPath={isWebm ? FALLBACK_LIVE2D : cfg.modelPath}
           width={cfg.width}
           mobileScale={cfg.mobileScale}
           position={cfg.position}

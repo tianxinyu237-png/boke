@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import type { Project, ProjectPage } from "@/lib/projects";
-import ProjectSidebar from "@/components/project-sidebar";
+import ProjectRail from "@/components/project-rail";
 
 type MiniProject = { slug: string; name: string };
 
@@ -60,13 +60,10 @@ export default function ProjectPageClient({
   const hasMd = !!(page.md || page.file);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] gap-8 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
-      {/* 左：项目内导航 */}
-      <ProjectSidebar project={project} allProjects={allProjects} activePage={page.slug} />
-
-      {/* 中：正文 */}
+    <div className="mx-auto flex w-full max-w-[1260px] gap-10 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
+      {/* 主栏 */}
       <div className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-[820px]">
+        <div className="w-full max-w-[860px]">
           <motion.div
             initial={reduce ? {} : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -108,6 +105,9 @@ export default function ProjectPageClient({
           </motion.div>
         </div>
       </div>
+
+      {/* 右栏：关于本站 + 项目文档 */}
+      <ProjectRail project={project} allProjects={allProjects} activePage={page.slug} />
     </div>
   );
 }

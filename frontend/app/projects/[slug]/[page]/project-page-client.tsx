@@ -60,10 +60,10 @@ export default function ProjectPageClient({
   const hasMd = !!(page.md || page.file);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1260px] gap-10 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
+    <div className="mx-auto flex w-full max-w-[1680px] gap-8 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
       {/* 主栏 */}
       <div className="min-w-0 flex-1">
-        <div className="w-full max-w-[860px]">
+        <div className="w-full">
           <motion.div
             initial={reduce ? {} : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}

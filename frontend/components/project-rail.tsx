@@ -148,7 +148,7 @@ export default function ProjectRail({
   void allProjects;
 
   return (
-    <aside className="hidden w-[292px] shrink-0 xl:block">
+    <aside className="hidden w-[300px] shrink-0 xl:block">
       <div className="thin-scroll sticky top-20 max-h-[calc(100vh-6rem)] space-y-3 overflow-y-auto pb-2 pr-0.5">
         <SiteProfileCard />
 
